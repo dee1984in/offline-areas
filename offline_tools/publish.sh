@@ -1,6 +1,6 @@
 #!/bin/sh
 # Signs the regions that are ready as drafts, shows them, and then tells the app of them. The only step that has the key.
-#   sh publish.sh regions.json [TRIED...]       AREA_KEY, and GH_TOKEN for this repository
+#   sh publish.sh regions.json [FAILED...]       AREA_KEY, and GH_TOKEN for this repository
 set -eu
 here=$(cd "$(dirname "$0")" && pwd); boxes=$1; shift; work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 releases() { gh release list --limit 1000 --json tagName,isDraft; }

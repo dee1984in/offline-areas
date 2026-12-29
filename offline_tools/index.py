@@ -1,10 +1,10 @@
 """The list of what there is, for the app: the newest edition of each region that is online, those that can be asked for,
 and those that couldn't be made.
-  gh release list --limit 1000 --json tagName,isDraft | python index.py regions.json OUT.json BEFORE.json [TRIED...]
-BEFORE is the list as it was, or empty. TRIED are the regions that were just being made. What nobody needs any more is
+  gh release list --limit 1000 --json tagName,isDraft | python index.py regions.json OUT.json BEFORE.json [FAILED...]
+BEFORE is the list as it was, or empty. FAILED are the regions that just couldn't be made. What nobody needs any more is
 printed, to be deleted: two editions stay online, so that a download which has begun can end."""
 import json,sys,re,collections,datetime as d
-boxes={r['name']:r['box'] for r in json.load(open(sys.argv[1]))};out,before,*tried=sys.argv[2:]
+boxes={r['name']:r['box'] for r in json.load(open(sys.argv[1]))};out,before,*bad=sys.argv[2:]
 try:old=json.load(open(before))
 except Exception:old={}
 has=collections.defaultdict(list)
@@ -15,8 +15,8 @@ now=d.datetime.now(d.timezone.utc);age=lambda t:(now-d.datetime.fromisoformat(t)
 new={r['name']:r['edition'] for r in old.get('regions',[])}
 # It failed when nothing newer than before is there.
 failed={n:t for n,t in old.get('failed',{}).items() if age(t)<3 and max(has[n],default='')<=new.get(n,'')}
-for n in tried:
-    if n in boxes and max(has[n],default='')<=new.get(n,''):failed[n]=now.isoformat(timespec='seconds')
+for n in bad:
+    if n in boxes:failed[n]=now.isoformat(timespec='seconds')
 list_={'regions':[{'name':n,'edition':max(e),'box':boxes[n]} for n,e in sorted(has.items()) if e],
  # Their boxes are in their names: see boxOf in the app.
  'could':[n for n in boxes if re.match(r'r\d',n)],'failed':failed}

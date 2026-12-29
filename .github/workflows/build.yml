@@ -12,6 +12,7 @@ on:
   # schedule: [{ cron: '7,22,37,52 * * * *' }]
 permissions:
   contents: read
+  actions: read
 # One after the other. What was asked for meanwhile is in the next one.
 concurrency: { group: regions }
 jobs:
@@ -28,9 +29,12 @@ jobs:
           DESK: ${{ vars.DESK }}
           TOLD: ${{ inputs.names }}
         run: |
-          if [ -n "$TOLD" ]; then names=$TOLD; else
+          if [ -n "$TOLD" ]; then names=$TOLD
+          # Something is wrong that isn't about a region, and it was tried a few times today: enough, until somebody looks.
+          elif [ "$(gh run list --workflow build.yml --status failure --created ">$(date -u -d '1 day ago' +%FT%TZ)" --json databaseId --jq length)" -ge 4 ]; then names=
+          else
             gh release download index --pattern regions.json --output - 2> /dev/null | tail -n +2 > index.json || true
-            names=$(gh release list --limit 1000 --json tagName,isDraft,createdAt | python3 offline_tools/asked.py offline_tools/host/regions.json index.json)
+            names=$(gh release list --limit 1000 --json tagName,publishedAt | python3 offline_tools/asked.py offline_tools/host/regions.json index.json)
           fi
           # Only names that are in the list, whoever says them.
           names=$(for n in $names; do jq -r --arg n "$n" '.[] | select(.name == $n) | .name' offline_tools/host/regions.json; done | head -3 | tr '\n' ' ')
@@ -42,6 +46,8 @@ jobs:
     timeout-minutes: 340
     permissions:
       contents: write
+    outputs:
+      failed: ${{ steps.made.outputs.failed }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -50,6 +56,7 @@ jobs:
         with: { node-version: 22 }
       - run: sudo apt-get update && sudo apt-get install -y osmium-tool && pip install -r offline_tools/requirements.txt && npm ci --prefix map_tools --ignore-scripts
       - name: Make them
+        id: made
         env:
           GH_TOKEN: ${{ github.token }}
           NAMES: ${{ needs.pick.outputs.names }}
@@ -57,9 +64,10 @@ jobs:
           python3 offline_tools/newest.py > newest && cat newest
           set -a; . ./newest; set +a
           sh offline_tools/group.sh $NAMES
+          echo "failed=$(tr '\n' ' ' < work/failed)" >> "$GITHUB_OUTPUT"
   publish:
     needs: [pick, make]
-    # Also when something couldn't be made: then the list says so.
+    # Also when something went wrong: what is whole is shown all the same.
     if: always() && needs.pick.outputs.names != ''
     runs-on: ubuntu-latest
     permissions:
@@ -71,5 +79,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           AREA_KEY: ${{ secrets.AREA_KEY }}
-          NAMES: ${{ needs.pick.outputs.names }}
-        run: sh offline_tools/publish.sh offline_tools/host/regions.json $NAMES
+          FAILED: ${{ needs.make.outputs.failed }}
+        run: sh offline_tools/publish.sh offline_tools/host/regions.json $FAILED

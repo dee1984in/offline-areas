@@ -21,12 +21,13 @@ date; ls -l "$work"
 npm pack world-atlas@2.0.2 --silent --pack-destination "$work"
 tar xzf "$work/world-atlas-2.0.2.tgz" -C "$work"
 python3 "$here/countries.py" "$work/package/countries-10m.json" "$work/countries.osm.pbf"
-bad=0
+: > "$work/failed"
 for name in "$@"; do
   # What is wrong with one is no reason to go without the others.
   if ! sh "$here/region.sh" "$name" "$edition" "$work/$name.osm.pbf" "$work/countries.osm.pbf" "$work/$name" \
     "$work/$name-out" $(cat "$work/$name.box"); then
-    echo "::error::$name could not be made"; bad=1; continue
+    # For publish.sh: only this is the region's own fault. All else is tried again.
+    echo "::error::$name could not be made"; echo "$name" >> "$work/failed"; continue
   fi
   date; ls -l "$work/$name-out"
   [ -z "$DRY" ] || continue
@@ -40,4 +41,3 @@ for name in "$@"; do
   gh release upload "$name-$edition" "$work/region.list"
   rm -rf "${work:?}/${name:?}" "${work:?}/${name:?}-out" "${work:?}/${name:?}.osm.pbf"
 done
-exit $bad
