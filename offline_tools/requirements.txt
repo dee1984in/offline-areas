@@ -1,0 +1,5 @@
+numpy==2.6.0
+osmium==4.4.0
+pycountry
+pyvalhalla==3.9.3
+shapely==2.2.0

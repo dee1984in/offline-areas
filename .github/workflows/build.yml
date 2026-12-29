@@ -1,0 +1,75 @@
+# Goes into the public repository that holds the files, as .github/workflows/build.yml. On a public repository GitHub's own
+# computers are free.
+name: Regions
+on:
+  workflow_dispatch:
+    inputs:
+      names:
+        description: 'Names from regions.json, up to three, with a space between'
+        required: true
+  # OFF until there is a yes to it: looks every 15 minutes whether a phone has asked for a region. See design/OFFLINE.md of
+  # the app, "Asking for an area". It needs the variable DESK, too.
+  # schedule: [{ cron: '7,22,37,52 * * * *' }]
+permissions:
+  contents: read
+# One after the other. What was asked for meanwhile is in the next one.
+concurrency: { group: regions }
+jobs:
+  pick:
+    runs-on: ubuntu-latest
+    outputs:
+      names: ${{ steps.names.outputs.names }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: names
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DESK: ${{ vars.DESK }}
+          TOLD: ${{ inputs.names }}
+        run: |
+          if [ -n "$TOLD" ]; then names=$TOLD; else
+            gh release download index --pattern regions.json --output - 2> /dev/null | tail -n +2 > index.json || true
+            names=$(gh release list --limit 1000 --json tagName,isDraft,createdAt | python3 offline_tools/asked.py offline_tools/host/regions.json index.json)
+          fi
+          # Only names that are in the list, whoever says them.
+          names=$(for n in $names; do jq -r --arg n "$n" '.[] | select(.name == $n) | .name' offline_tools/host/regions.json; done | head -3 | tr '\n' ' ')
+          echo "names=${names% }" | tee -a "$GITHUB_OUTPUT"
+  make:
+    needs: pick
+    if: needs.pick.outputs.names != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: sudo apt-get update && sudo apt-get install -y osmium-tool && pip install -r offline_tools/requirements.txt && npm ci --prefix map_tools --ignore-scripts
+      - name: Make them
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAMES: ${{ needs.pick.outputs.names }}
+        run: |
+          python3 offline_tools/newest.py > newest && cat newest
+          set -a; . ./newest; set +a
+          sh offline_tools/group.sh $NAMES
+  publish:
+    needs: [pick, make]
+    # Also when something couldn't be made: then the list says so.
+    if: always() && needs.pick.outputs.names != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # The secret is only in this one, and nothing from anywhere else runs beside it.
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign, show, and tell the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AREA_KEY: ${{ secrets.AREA_KEY }}
+          NAMES: ${{ needs.pick.outputs.names }}
+        run: sh offline_tools/publish.sh offline_tools/host/regions.json $NAMES
