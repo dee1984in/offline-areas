@@ -12,7 +12,7 @@ sh "$here/roads.sh" "$pbf" "$countries" "$work" > "$work/roads.log" 2>&1 & roads
 python3 "$here/places.py" "$pbf" "$work/places" "$@" & places=$!
 (cd "$here/../map_tools" && node map.mjs "$work/map" "$@") & map=$!
 osmium tags-filter -O -o "$work/states.osm.pbf" "$pbf" r/admin_level=4
-osmium export -O -f geojson --geometry-types=polygon -o "$work/states.json" "$work/states.osm.pbf"
+osmium export -O -u type_id -f geojson --geometry-types=polygon -o "$work/states.json" "$work/states.osm.pbf"
 wait $places; wait $map
 wait $roads || { tail -40 "$work/roads.log"; exit 1; }
 python3 "$here/pack.py" "$name" "$edition" "$work/roads" "$work/places" "$work/map" "$work/states.json" "$out" "$@"

@@ -8,7 +8,11 @@ from shapely.geometry import shape,box as Box
 from shapely import prepare
 name,ed,roads,places,blob,states,out=sys.argv[1:8];w0,s0,e0,n0=map(float,sys.argv[8:12])
 os.makedirs(out,exist_ok=True)
-S=[(f['properties'].get('name:en') or f['properties']['name'],shape(f['geometry'])) for f in json.load(open(states))['features'] if f['properties'].get('admin_level')=='4']
+# Parks can have that level, too. And a border can also have rings of its own, of a few villages and often without a name. Only relations are states, and
+# osmium gives those an odd number.
+called=lambda p:p.get('name:en') or p.get('name')
+S=[(called(f['properties']),shape(f['geometry'])) for f in json.load(open(states))['features']
+ if f['properties'].get('admin_level')=='4' and f['properties'].get('boundary')=='administrative' and called(f['properties']) and int(f['id'][1:])%2]
 # Only states that lie in here as a whole: the app says "All of New Hampshire" once it has all squares of one.
 whole=Box(w0,s0,e0,n0).buffer(.02);S=[(n,g) for n,g in S if g.within(whole)]
 for _,g in S:prepare(g)

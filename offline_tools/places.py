@@ -7,8 +7,9 @@ import sys,os,re,struct,unicodedata,collections,time
 import osmium
 from shapely import from_wkb,points,STRtree
 src,out=sys.argv[1:3];box=[float(v) for v in sys.argv[3:7]] or None
-SORT={'address':1,'town':2,'food':3,'coffee':4,'fuel':5,'charging':6,'stay':7,'shop':8,'nature':9}
-KIND={'food':1,'coffee':2,'fuel':4,'restroom':8,'charging':16,'see':32}
+# Never change a number, only add: the app has the same ones in place_book.dart.
+SORT={'address':1,'town':2,'food':3,'coffee':4,'fuel':5,'charging':6,'stay':7,'shop':8,'nature':9,'parking':10}
+KIND={'food':1,'coffee':2,'fuel':4,'restroom':8,'charging':16,'see':32,'parking':128}
 def what(t):
     a,s,to,p=t.get('amenity'),t.get('shop'),t.get('tourism'),t.get('place')
     if p in('city','town','village','hamlet','suburb','neighbourhood','locality','quarter','island'):return 'town',0
@@ -17,6 +18,8 @@ def what(t):
     if a in('pub','bar','food_court','ice_cream'):return 'food',0
     if a=='fuel':return 'fuel',4
     if a=='charging_station':return 'charging',16
+    # Of those without a name only the ones that anybody may use, and not each strip at a kerb.
+    if a=='parking' and t.get('access') not in('private','no','permit','residents','customers') and t.get('parking') not in('street_side','lane','on_kerb','half_on_kerb'):return 'parking',128
     if a=='toilets' or t.get('highway') in('rest_area','services'):return '',8
     if to in('attraction','viewpoint'):return 'nature',32
     if to=='museum':return '',32
